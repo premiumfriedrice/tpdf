@@ -19,15 +19,19 @@ the mouse.
 
 ## Terminal support
 
-| Terminal | Standalone | Inside tmux |
+| Terminal | Works? | Why / notes |
 |---|---|---|
-| WezTerm | yes | yes |
-| Ghostty | yes | yes |
-| kitty, iTerm2 | should work, untested | should work, untested |
-| Apple Terminal | no (it cannot display images) | no |
+| **WezTerm** | Yes, standalone and in tmux (tested) | Uses the iTerm2 inline-image protocol, which WezTerm supports. |
+| **Ghostty** | Yes, standalone and in tmux (tested) | Uses the kitty graphics protocol with Unicode placeholders. |
+| **kitty** | Should work (untested) | Same kitty graphics path as Ghostty. |
+| **iTerm2** | Should work (untested) | Same inline-image path as WezTerm. |
+| **Apple Terminal** (macOS default) | No | It has no image protocol of any kind, so there is no way to draw a page. tpdf shows a message saying so. |
+| **Alacritty** | No | No image protocol support. |
+| **foot, xterm and other sixel-only terminals** | No | tpdf does not emit sixel: it was too slow through tmux at high resolutions. |
+| **Anything else** | Unknown | tpdf only recognises the terminals above. If yours supports one of the two protocols, try `TPDF_PROTOCOL=iterm` or `TPDF_PROTOCOL=kitty`. |
 
-Developed and tested on macOS with tmux 3.7. Linux should work but has not
-been tried.
+"Tested" means on macOS with tmux 3.7. Linux should work but has not been
+tried.
 
 Inside tmux you need passthrough enabled:
 
