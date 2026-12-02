@@ -17,40 +17,39 @@ use mupdf::{Colorspace, Document, Matrix};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
- tpdf keys (they follow nvim where nvim has an equivalent)
+ tpdf keys
 
-   j / k, arrows, wheel     scroll down / up        5j scrolls five steps
-   ctrl+e / ctrl+y          scroll down / up
-   ctrl+d / ctrl+u, d / u   half screen down / up
-   ctrl+f / ctrl+b, space   full screen down / up
-   gg / G                   first / last page
-   12G or 12gg              go to page 12
-   J / K                    next / previous page
-   h / l, left / right      pan when zoomed in, otherwise previous / next page
-   0 / $                    pan to the left / right edge
-   /text  ?text             search forward / backward
-   n / N                    next / previous match
-   Esc or :noh              stop searching (clear the highlights)
-   ctrl+o, backspace        jump back after a search, link or goto
+   j / k, arrows, wheel     scroll (continuous through the document)
+   d / u                    half screen down / up
+   space / b                full screen down / up
+   l / h, right / left      next / previous page
+   g / G                    first / last page
+   <number> G or Enter      go to page
    + / -, ctrl+wheel        zoom in / out
-   w / z                    fit width (default) / fit whole page
+   w                        fit width (default)
+   z                        fit whole page
    t                        trim the PDF's own white margins
    i                        invert colours (dark mode)
-   click / drag             follow a link / pan
+   H / L                    pan left / right when zoomed in
+   / then n / N             search, next / previous match
+   Esc                      stop searching (clear the highlights)
+   click                    follow a link
+   drag                     pan
+   backspace                jump back after a link / search / goto
    r, ctrl+l                reload file / redraw
-   q, ZZ, :q                quit
-   F1, :help                this help
+   q                        quit
 
  command line: press : and type, Enter runs it, Esc cancels
 
-   :12  :$                  go to page 12 / the last page
+   :12                      go to page 12
    :next  :prev  :first  :last
-   :/text  :?text  :noh     search forward / backward, stop searching
+   :/text  or  :search text      :noh stops searching
    :zoom 150                zoom to 150% of the fitted size
    :width  :fit             fit width / fit whole page
-   :set dark  :set nodark   also trim / notrim
-   :e  :e other.pdf         reload / open another PDF
-   :q  :q!  :wq  :x         quit
+   :trim  :invert           same as t and i
+   :reload                  re-read the file
+   :open other.pdf          switch to another PDF
+   :help  :q
 ";
 
 const GAP: i64 = 12; // pixels between pages
@@ -244,7 +243,6 @@ enum K {
     Home,
     End,
     Focus,
-    F1,
 }
 
 #[derive(Debug, PartialEq)]
@@ -279,9 +277,7 @@ struct Viewer {
     pane: Option<String>,
     tmux: String,
     prompt: Option<String>,
-    cmd: bool, // the prompt is a `:` command line rather than a search
-    search_dir: i64, // 1 after `/`, -1 after `?`
-    pending: Option<u8>, // first key of a two-key command such as `gg`
+    cmd: bool, // the prompt is a `:` command line rather than a `/` search
     help: bool,
     clear: bool,
     debug: bool,
@@ -460,7 +456,6 @@ fn parse(buf: &mut Vec<u8>, flush: bool) -> Vec<Ev> {
                         (_, b'F') | (b"4", b'~') => Some(K::End),
                         (b"5", b'~') => Some(K::PgUp),
                         (b"6", b'~') => Some(K::PgDn),
-                        (b"11", b'~') => Some(K::F1),
                         (_, b'I') | (_, b'O') => Some(K::Focus),
                         _ => None,
                     };
@@ -479,7 +474,6 @@ fn parse(buf: &mut Vec<u8>, flush: bool) -> Vec<Ev> {
                     b'B' => Some(K::Down),
                     b'C' => Some(K::Right),
                     b'D' => Some(K::Left),
-                    b'P' => Some(K::F1),
                     _ => None,
                 };
                 if let Some(k) = key {
@@ -637,8 +631,6 @@ impl Viewer {
             tmux: String::new(),
             prompt: None,
             cmd: false,
-            search_dir: 1,
-            pending: None,
             help: false,
             clear: false,
             debug: std::env::var("TPDF_DEBUG").is_ok(),
@@ -963,30 +955,20 @@ impl Viewer {
     fn status(&self, timing: &str) -> Vec<u8> {
         let name = self.path.rsplit('/').next().unwrap_or(&self.path);
         let mut s = match &self.prompt {
-            Some(text) => {
-                let lead = if self.cmd {
-                    ':'
-                } else if self.search_dir < 0 {
-                    '?'
-                } else {
-                    '/'
-                };
-                format!("{lead}{text}\u{2588}")
-            }
+            Some(text) => format!("{}{text}\u{2588}", if self.cmd { ':' } else { '/' }),
             None => {
                 let mut s = format!(" {name}  {}/{}", self.shown + 1, self.n);
                 if self.fit_page || self.zoom != 1.0 {
                     s += &format!("  {} x{:.2}", if self.fit_page { "page" } else { "width" }, self.zoom);
                 }
                 if !self.query.is_empty() {
-                    s += &format!("  {}{}", if self.search_dir < 0 { '?' } else { '/' }, self.query);
+                    s += &format!("  /{}", self.query);
                 }
-                // Like nvim's showcmd: the count and prefix typed so far.
-                if !self.count.is_empty() || self.pending.is_some() {
-                    s += &format!("  {}{}", self.count, self.pending.map(|c| c as char).unwrap_or(' '));
+                if !self.count.is_empty() {
+                    s += &format!("  go to: {}", self.count);
                 }
                 s += timing;
-                s + "  " + if self.msg.is_empty() { ":help" } else { &self.msg }
+                s + "  " + if self.msg.is_empty() { "? help" } else { &self.msg }
             }
         };
         if s.chars().count() as i64 > self.geom.cols - 1 {
@@ -1231,7 +1213,7 @@ impl Viewer {
         self.query = text.to_string();
         self.hit = None;
         self.hit_cache.clear();
-        self.search(self.search_dir)
+        self.search(1)
     }
 
     fn reload(&mut self) -> Res<()> {
@@ -1253,18 +1235,13 @@ impl Viewer {
             None => (line, ""),
         };
         if let Some(text) = line.strip_prefix('/') {
-            self.search_dir = 1;
-            self.start_search(text)?;
-        } else if let Some(text) = line.strip_prefix('?') {
-            self.search_dir = -1;
             self.start_search(text)?;
         } else if let Ok(page) = name.parse::<i64>() {
             self.goto(page - 1, true);
         } else {
             match name {
                 "" => return Ok(true),
-                "q" | "q!" | "qa" | "qa!" | "quit" | "x" | "wq" | "exit" => return Ok(false),
-                "$" => self.goto(self.n as i64 - 1, true),
+                "q" | "quit" | "x" | "exit" => return Ok(false),
                 "h" | "help" => self.help = true,
                 "next" | "n" => self.goto(self.pno as i64 + 1, false),
                 "prev" | "p" => self.goto(self.pno as i64 - 1, false),
@@ -1301,18 +1278,8 @@ impl Viewer {
                 }
                 "trim" => self.rescale(|v| v.trim = !v.trim)?,
                 "invert" | "dark" => self.invert = !self.invert,
-                "reload" | "e" | "e!" | "edit" if arg.is_empty() => self.reload()?,
-                "set" | "se" => match arg {
-                    "dark" | "invert" => self.invert = true,
-                    "nodark" | "noinvert" => self.invert = false,
-                    "trim" => self.rescale(|v| v.trim = true)?,
-                    "notrim" => self.rescale(|v| v.trim = false)?,
-                    _ => {
-                        self.msg = "usage: set dark | nodark | trim | notrim".into();
-                        return Ok(true);
-                    }
-                },
-                "open" | "e" | "edit" => {
+                "reload" | "e" if arg.is_empty() => self.reload()?,
+                "open" | "e" => {
                     if !std::path::Path::new(arg).is_file() {
                         self.msg = format!("no such file: {arg}");
                         return Ok(true);
@@ -1374,52 +1341,29 @@ impl Viewer {
         let g = self.geom;
         let screen = (g.rows - 1) * g.ch;
         if let K::Char(c @ b'0'..=b'9') = key {
-            if (c != b'0' || !self.count.is_empty()) && self.pending.is_none() {
+            if c != b'0' || !self.count.is_empty() {
                 self.count.push(c as char);
                 return Ok(true);
             }
         }
         let count = std::mem::take(&mut self.count);
-        let times = count.parse::<i64>().unwrap_or(1).clamp(1, 100_000);
-        if let Some(prefix) = self.pending.take() {
-            match (prefix, key) {
-                (b'g', K::Char(b'g')) => self.goto(if count.is_empty() { 0 } else { times - 1 }, true),
-                (b'Z', K::Char(b'Z')) | (b'Z', K::Char(b'Q')) => return Ok(false),
-                _ => {}
-            }
-            return Ok(true);
-        }
-        let step = 3 * g.ch;
-        let pan = (g.cols / 8).max(4) * g.cw;
-        // With nothing off to the side, h and l turn pages instead of panning.
-        let wide = self.page_geom(self.pno)?.pw > self.view().0;
-        let page = self.pno as i64;
         match key {
             K::Char(b'q') | K::Char(3) => return Ok(false),
-            K::Char(b'j') | K::Down | K::Char(5) => self.scroll(step * times)?,
-            K::Char(b'k') | K::Up | K::Char(25) => self.scroll(-step * times)?,
-            K::Char(b'd') | K::Char(4) => self.scroll(screen / 2 * times)?,
-            K::Char(b'u') | K::Char(21) => self.scroll(-screen / 2 * times)?,
-            K::Char(b' ') | K::PgDn | K::Char(6) => self.scroll((screen - 2 * g.ch) * times)?,
-            K::Char(b'b') | K::PgUp | K::Char(2) => self.scroll(-(screen - 2 * g.ch) * times)?,
-            K::Char(b'l') | K::Right if wide => self.x += pan * times,
-            K::Char(b'h') | K::Left if wide => self.x -= pan * times,
-            K::Char(b'J') | K::Char(b'l') | K::Right => self.goto(page + times, false),
-            K::Char(b'K') | K::Char(b'h') | K::Left => {
-                // First press returns to the top of the page being read.
-                let to = if self.y > g.ch && times == 1 { page } else { page - times };
+            K::Char(b'j') | K::Down => self.scroll(3 * g.ch)?,
+            K::Char(b'k') | K::Up => self.scroll(-3 * g.ch)?,
+            K::Char(b'd') | K::Char(4) => self.scroll(screen / 2)?,
+            K::Char(b'u') | K::Char(21) => self.scroll(-screen / 2)?,
+            K::Char(b' ') | K::PgDn | K::Char(6) => self.scroll(screen - 2 * g.ch)?,
+            K::Char(b'b') | K::PgUp | K::Char(2) => self.scroll(-(screen - 2 * g.ch))?,
+            K::Char(b'l') | K::Right => self.goto(self.pno as i64 + 1, false),
+            K::Char(b'h') | K::Left => {
+                let to = if self.y > g.ch { self.pno as i64 } else { self.pno as i64 - 1 };
                 self.goto(to, false)
             }
-            K::Char(b'0') | K::Char(b'^') => self.x = 0,
-            K::Char(b'$') => self.x = 1 << 40,
-            K::Char(b'G') | K::Char(b'\r') | K::Char(b'\n') if !count.is_empty() => self.goto(times - 1, true),
-            K::Char(b'g') | K::Char(b'Z') => {
-                if let K::Char(c) = key {
-                    self.pending = Some(c);
-                }
-                self.count = count;
+            K::Char(b'G') | K::Char(b'\r') | K::Char(b'\n') if !count.is_empty() => {
+                self.goto(count.parse::<i64>().unwrap_or(1) - 1, true)
             }
-            K::Home => self.goto(0, true),
+            K::Char(b'g') | K::Home => self.goto(0, true),
             K::Char(b'G') | K::End => self.goto(self.n as i64 - 1, true),
             K::Char(b'+') | K::Char(b'=') => self.rescale(|v| v.zoom = (v.zoom * 1.1).min(8.0))?,
             K::Char(b'-') | K::Char(b'_') => self.rescale(|v| v.zoom = (v.zoom / 1.1).max(0.2))?,
@@ -1436,26 +1380,23 @@ impl Viewer {
             }
             K::Char(b't') => self.rescale(|v| v.trim = !v.trim)?,
             K::Char(b'i') => self.invert = !self.invert,
-            K::Char(b'H') => self.x -= pan * times,
-            K::Char(b'L') => self.x += pan * times,
-            K::Char(c @ (b'/' | b'?' | b':')) => {
-                self.cmd = c == b':';
-                if !self.cmd {
-                    self.search_dir = if c == b'?' { -1 } else { 1 };
-                }
+            K::Char(b'H') => self.x -= (g.cols / 8).max(4) * g.cw,
+            K::Char(b'L') => self.x += (g.cols / 8).max(4) * g.cw,
+            K::Char(b'/') | K::Char(b':') => {
+                self.cmd = key == K::Char(b':');
                 self.prompt = Some(String::new());
             }
             K::Esc => self.start_search("")?,
-            K::Char(b'n') => self.search(self.search_dir)?,
-            K::Char(b'N') => self.search(-self.search_dir)?,
+            K::Char(b'n') => self.search(1)?,
+            K::Char(b'N') => self.search(-1)?,
             K::Char(0x7f) | K::Char(8) | K::Char(15) => {
                 if let Some((p, y)) = self.back.pop() {
                     self.pno = p.min(self.n - 1);
                     self.y = y;
                 }
             }
-            K::Char(b'r') | K::Char(b'R') => self.reload()?,
-            K::F1 => self.help = true,
+            K::Char(b'r') => self.reload()?,
+            K::Char(b'?') => self.help = true,
             K::Char(12) => self.clear = true,
             _ => {}
         }
@@ -1523,7 +1464,7 @@ impl Viewer {
                     continue;
                 }
                 // Typing in the search prompt only changes the status row.
-                let typing = self.prompt.is_some() || matches!(ev, Ev::Key(K::Char(b'/' | b'?' | b':')));
+                let typing = self.prompt.is_some() || matches!(ev, Ev::Key(K::Char(b'/' | b':')));
                 match ev {
                     Ev::Key(k) => {
                         if !self.on_key(k)? {

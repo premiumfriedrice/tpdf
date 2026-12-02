@@ -74,32 +74,28 @@ File names with spaces work with or without quotes.
 
 ### Keys
 
-The keys follow nvim wherever nvim has an equivalent, and counts work the same
-way (`5j`, `12G`).
-
 | Key | Action |
 |---|---|
-| `j` / `k`, arrows, wheel | scroll down / up (continuous through the document) |
-| `ctrl+e` / `ctrl+y` | scroll down / up |
-| `ctrl+d` / `ctrl+u`, `d` / `u` | half screen down / up |
-| `ctrl+f` / `ctrl+b`, `space` / `b` | full screen down / up |
-| `gg` / `G` | first / last page |
-| `12G` or `12gg` | go to page 12 |
-| `J` / `K` | next / previous page |
-| `h` / `l`, left / right | pan when zoomed in, otherwise previous / next page |
-| `0` / `$` | pan to the left / right edge |
-| `/text` / `?text` | search forward / backward |
-| `n` / `N` | next / previous match |
-| `Esc` or `:noh` | stop searching (clear the highlights) |
-| `ctrl+o`, backspace | jump back after a search, link or goto |
+| `j` / `k`, arrows, wheel | scroll (continuous through the document) |
+| `d` / `u` | half screen down / up |
+| `space` / `b` | full screen down / up |
+| `l` / `h`, right / left | next / previous page |
+| `g` / `G` | first / last page |
+| `12G` or `12` Enter | go to page 12 |
 | `+` / `-`, ctrl+wheel | zoom in / out |
-| `w` / `z` | fit width (default) / fit whole page |
+| `w` | fit width (default) |
+| `z` | fit whole page |
 | `t` | trim the PDF's own white margins |
 | `i` | invert colours (dark mode) |
-| click / drag | follow a link / pan |
-| `r`, `ctrl+l` | reload file / redraw |
-| `q`, `ZZ`, `:q` | quit |
-| `F1`, `:help` | help |
+| `H` / `L` | pan left / right when zoomed in |
+| `/` then `n` / `N` | search, next / previous match |
+| `Esc` | stop searching (clear the highlights) |
+| click | follow a link |
+| drag | pan |
+| backspace | jump back after a link, search or goto |
+| `r`, ctrl+l | reload file / redraw |
+| `?` | help |
+| `q` | quit |
 
 ### Command line
 
@@ -108,17 +104,16 @@ cancels.
 
 | Command | Action |
 |---|---|
-| `:12` `:$` | go to page 12 / the last page |
+| `:12` | go to page 12 |
 | `:next` `:prev` `:first` `:last` | move by page |
-| `:/text` `:?text` | search forward / backward |
+| `:/text` or `:search text` | search |
 | `:noh` | stop searching (clear the highlights) |
 | `:zoom 150` | zoom to 150% of the fitted size |
 | `:width` `:fit` | fit width / fit whole page |
-| `:set dark` `:set nodark` | dark mode on / off (also `trim` / `notrim`) |
-| `:e` | re-read the file |
-| `:e other.pdf` | switch to another PDF |
-| `:help` | help |
-| `:q` `:q!` `:wq` `:x` | quit |
+| `:trim` `:invert` | same as `t` and `i` |
+| `:reload` | re-read the file |
+| `:open other.pdf` | switch to another PDF |
+| `:help` `:q` | help, quit |
 
 ### Environment variables
 
