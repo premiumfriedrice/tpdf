@@ -89,6 +89,7 @@ File names with spaces work with or without quotes.
 | `i` | invert colours (dark mode) |
 | `H` / `L` | pan left / right when zoomed in |
 | `/` then `n` / `N` | search, next / previous match |
+| `Esc` | stop searching (clear the highlights) |
 | click | follow a link |
 | drag | pan |
 | backspace | jump back after a link, search or goto |
@@ -106,6 +107,7 @@ cancels.
 | `:12` | go to page 12 |
 | `:next` `:prev` `:first` `:last` | move by page |
 | `:/text` or `:search text` | search |
+| `:noh` | stop searching (clear the highlights) |
 | `:zoom 150` | zoom to 150% of the fitted size |
 | `:width` `:fit` | fit width / fit whole page |
 | `:trim` `:invert` | same as `t` and `i` |

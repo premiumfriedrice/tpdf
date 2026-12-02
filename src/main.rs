@@ -32,6 +32,7 @@ const HELP: &str = "\
    i                        invert colours (dark mode)
    H / L                    pan left / right when zoomed in
    / then n / N             search, next / previous match
+   Esc                      stop searching (clear the highlights)
    click                    follow a link
    drag                     pan
    backspace                jump back after a link / search / goto
@@ -42,7 +43,7 @@ const HELP: &str = "\
 
    :12                      go to page 12
    :next  :prev  :first  :last
-   :/text  or  :search text
+   :/text  or  :search text      :noh stops searching
    :zoom 150                zoom to 150% of the fitted size
    :width  :fit             fit width / fit whole page
    :trim  :invert           same as t and i
@@ -1250,6 +1251,7 @@ impl Viewer {
                     self.goto(arg.parse::<i64>().unwrap_or(1) - 1, true)
                 }
                 "search" | "find" => self.start_search(arg)?,
+                "noh" | "nohlsearch" | "clear" => self.start_search("")?,
                 "zoom" => match arg.trim_end_matches('%').parse::<f32>() {
                     // ":zoom 150" and ":zoom 1.5" both mean one and a half times
                     Ok(v) if v > 0.0 => {
@@ -1384,6 +1386,7 @@ impl Viewer {
                 self.cmd = key == K::Char(b':');
                 self.prompt = Some(String::new());
             }
+            K::Esc => self.start_search("")?,
             K::Char(b'n') => self.search(1)?,
             K::Char(b'N') => self.search(-1)?,
             K::Char(0x7f) | K::Char(8) | K::Char(15) => {
