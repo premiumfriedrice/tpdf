@@ -3,12 +3,19 @@
 A minimal, fast PDF viewer for the terminal. The page fills the whole pane, it
 scrolls continuously, and it works inside tmux.
 
-![Course notes open in tpdf on the right, next to a tutoring session on the left, in one tmux window](docs/demo-light.png)
+[![tpdf opening course notes in the right-hand tmux pane and scrolling through them](docs/demo.webp)](docs/demo.mp4)
 
-Reading course notes in the right-hand tmux pane while working through them
-with a tutor in the left one. `i` switches to dark mode:
+Opening course notes in the right-hand tmux pane and moving through them,
+next to a tutoring session in the left one. Click the animation for the
+[full-quality video](docs/demo.mp4).
 
-![The same layout with tpdf in dark mode](docs/demo-dark.png)
+![A page of the notes filling the right-hand pane](docs/screenshot-notes.png)
+
+![A page on induction open beside an induction exercise](docs/screenshot-induction.png)
+
+`i` switches to dark mode:
+
+![tpdf in dark mode](docs/demo-dark.png)
 
 ## Why
 
